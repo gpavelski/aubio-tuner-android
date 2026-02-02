@@ -1,99 +1,77 @@
 package com.example.aubio_tuner
 
-import androidx.appcompat.app.AppCompatActivity
-import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
-import android.widget.TextView
-import com.example.aubio_tuner.databinding.ActivityMainBinding
-import android.Manifest
-import android.content.pm.PackageManager
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
+import android.content.Intent
 import android.media.AudioManager
-import android.content.res.AssetManager
+import android.os.*
+import android.view.Menu
+import android.view.MenuItem
+import androidx.appcompat.app.AppCompatActivity
+import com.example.aubio_tuner.audio.NativeAudioEngine
+import com.example.aubio_tuner.databinding.ActivityMainBinding
+import com.example.aubio_tuner.settings.SettingsActivity
+import com.example.aubio_tuner.settings.SettingsRepository
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
+    private lateinit var settingsRepo: SettingsRepository
+
     private val uiHandler = Handler(Looper.getMainLooper())
-    private val updateInterval = 50L // milliseconds
-    private var sampleRate = 48000   // fallback
 
-    private fun requestMicPermission() {
-        if (ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.RECORD_AUDIO
-            ) != PackageManager.PERMISSION_GRANTED
-        ) {
-            ActivityCompat.requestPermissions(
-                this,
-                arrayOf(Manifest.permission.RECORD_AUDIO),
-                1001
-            )
-        }
-    }
-
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-
-        if (requestCode == 1001 && grantResults.isNotEmpty() &&
-            grantResults[0] == PackageManager.PERMISSION_GRANTED
-        ) {
-            startAudio(sampleRate)
-        }
-    }
-
-    private val updateFrequencyTask = object : Runnable {
+    private val updateTask = object : Runnable {
         override fun run() {
-            val freq = getFrequency()
-            binding.sampleText.text = String.format("%.2f Hz", freq)
-            uiHandler.postDelayed(this, updateInterval)
+            binding.sampleText.text =
+                "%.2f Hz".format(NativeAudioEngine.getFrequency())
+            uiHandler.postDelayed(this, 50)
         }
     }
-
-    external fun startAudio(sampleRate: Int)
-    external fun getFrequency(): Float
-    external fun stringFromJNI(): String
-    external fun processWav(assetManager: AssetManager, filename: String)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        val audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
-        val sampleRateStr = audioManager.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)
-        sampleRate = sampleRateStr?.toIntOrNull() ?: 48000
+        // Keep screen on while this activity is in foreground
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-        if (ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.RECORD_AUDIO
-            ) == PackageManager.PERMISSION_GRANTED
-        ) {
-            //startAudio(sampleRate)
-            val assetManager = assets
-            processWav(assetManager, "test.wav")
-        } else {
-            requestMicPermission()
-        }
+        settingsRepo = SettingsRepository(this)
+        startEngine()
 
-        uiHandler.post(updateFrequencyTask)
+        uiHandler.post(updateTask)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        startEngine()
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        uiHandler.removeCallbacks(updateFrequencyTask)
+        uiHandler.removeCallbacks(updateTask)
+        NativeAudioEngine.stop()
     }
 
-    companion object {
-        init {
-            System.loadLibrary("aubio_tuner")
-        }
+    private fun startEngine() {
+        val audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
+        val sampleRate =
+            audioManager.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)
+                ?.toIntOrNull() ?: 48000
+
+        NativeAudioEngine.restart(sampleRate, settingsRepo.load())
+        //NativeAudioEngine.startWithWav(assets, "testC3toC4.wav")
     }
+
+    override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        menuInflater.inflate(R.menu.main_menu, menu)
+        return true
+    }
+
+    override fun onOptionsItemSelected(item: MenuItem): Boolean =
+        when (item.itemId) {
+            R.id.action_settings -> {
+                startActivity(Intent(this, SettingsActivity::class.java))
+                true
+            }
+            else -> super.onOptionsItemSelected(item)
+        }
 }

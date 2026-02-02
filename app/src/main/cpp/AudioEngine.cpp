@@ -18,22 +18,21 @@ float AudioEngine::getFrequency() const {
 
 AudioEngine::PitchCallback::PitchCallback(
         int sampleRate,
-        int bufferSize,
-        int hopSize) {
+        const AubioSettings& s) {
 
-    input  = new_fvec(bufferSize);
+    input  = new_fvec(s.bufferSize);
     output = new_fvec(1);
 
     pitch = new_aubio_pitch(
-            "default",
-            bufferSize,
-            hopSize,
+            s.mode.c_str(),
+            s.bufferSize,
+            s.hopSize,
             sampleRate
     );
 
     aubio_pitch_set_unit(pitch, "Hz");
-    aubio_pitch_set_silence(pitch, -55);
-    aubio_pitch_set_tolerance(pitch, 0.95f);
+    aubio_pitch_set_silence(pitch, s.silenceDb);
+    aubio_pitch_set_tolerance(pitch, s.tolerance);
 }
 
 AudioEngine::PitchCallback::~PitchCallback() {
@@ -59,9 +58,10 @@ AudioEngine::PitchCallback::onAudioReady(
 
 // ================== Microphone ==================
 
-bool AudioEngine::startMic(int sampleRate) {
-    constexpr int bufferSize = 4096;
-    constexpr int hopSize = 256;
+bool AudioEngine::startMic(int sampleRate, const AubioSettings& settings) {
+    stop();
+
+    mSettings = settings;
 
     oboe::AudioStreamBuilder builder;
     builder.setDirection(oboe::Direction::Input);
@@ -70,11 +70,9 @@ bool AudioEngine::startMic(int sampleRate) {
     builder.setFormat(oboe::AudioFormat::Float);
     builder.setChannelCount(1);
     builder.setSampleRate(sampleRate);
-    builder.setFramesPerCallback(hopSize);
+    builder.setFramesPerCallback(settings.hopSize);
 
-    mCallback = std::make_unique<PitchCallback>(
-            sampleRate, bufferSize, hopSize);
-
+    mCallback = std::make_unique<PitchCallback>(sampleRate, settings);
     builder.setCallback(mCallback.get());
 
     if (builder.openStream(mStream) != oboe::Result::OK)

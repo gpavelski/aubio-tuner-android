@@ -9,6 +9,7 @@
 #include <oboe/Oboe.h>
 #include <aubio.h>
 #include <android/asset_manager.h>
+#include "AubioSettings.h"
 
 class AudioEngine final {
 public:
@@ -16,19 +17,21 @@ public:
     ~AudioEngine();
 
     // Microphone
-    bool startMic(int sampleRate);
+    bool startMic(int sampleRate,
+                  const AubioSettings& settings);
     void stop();
 
     // WAV simulation
-    void processWav(AAssetManager* mgr, const char* filename);
-
     float getFrequency() const;
+    void processWav(AAssetManager* mgr, const char* filename);
 
 private:
     // ===== Pitch callback =====
     class PitchCallback : public oboe::AudioStreamCallback {
     public:
-        PitchCallback(int sampleRate, int bufferSize, int hopSize);
+        PitchCallback(
+                int sampleRate,
+                const AubioSettings& s);
         ~PitchCallback() override;
 
         oboe::DataCallbackResult onAudioReady(
@@ -43,6 +46,7 @@ private:
     };
 
 private:
+    AubioSettings mSettings;
     std::shared_ptr<oboe::AudioStream> mStream;
     std::unique_ptr<PitchCallback> mCallback;
 
