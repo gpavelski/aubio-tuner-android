@@ -68,17 +68,21 @@ Java_com_example_aubio_1tuner_audio_NativeAudioEngine_getSampleRate(
         JNIEnv*, jobject) {
     return gEngine.getSampleRate();
 }
+
 // processWav()
 JNIEXPORT void JNICALL
 Java_com_example_aubio_1tuner_audio_NativeAudioEngine_processWav(
         JNIEnv* env, jobject,
         jobject assetManager,
-        jstring filename) {
+        jstring filename,
+        jobject settingsObj) {
 
     const char* name = env->GetStringUTFChars(filename, nullptr);
     auto* mgr = AAssetManager_fromJava(env, assetManager);
 
-    gEngine.processWav(mgr, name);
+    AubioSettings settings = fromJavaSettings(env, settingsObj);
+
+    gEngine.processWav(mgr, name, settings);
 
     env->ReleaseStringUTFChars(filename, name);
 }

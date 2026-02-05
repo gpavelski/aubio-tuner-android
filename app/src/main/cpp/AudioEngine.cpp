@@ -123,8 +123,7 @@ void AudioEngine::stop() {
 }
 
 // ================== WAV Simulation ==================
-// ================== WAV Simulation ==================
-void AudioEngine::processWav(AAssetManager* mgr, const char* filename) {
+void AudioEngine::processWav(AAssetManager* mgr, const char* filename, const AubioSettings& settings) {
     AAsset* asset = AAssetManager_open(mgr, filename, AASSET_MODE_BUFFER);
     if (!asset) return;
 
@@ -144,37 +143,37 @@ void AudioEngine::processWav(AAssetManager* mgr, const char* filename) {
     uint32_t sampleRate;
     std::memcpy(&sampleRate, wavData + 24, sizeof(uint32_t));
 
-    constexpr int bufferSize = 4096;
-    constexpr int hopSize = 1024;
-
     AAsset_close(asset);
 
     // Store sample rate for getSampleRate() to return
-    mSampleRateForWav = sampleRate;  // Add this member variable
+    mSampleRateForWav = sampleRate;
 
-    // Create spectrum analyzer with correct parameters
-    mSpectrumAnalyzer = std::make_unique<Spectrum>(hopSize, sampleRate);
+    // Store settings for use in thread
+    mSettings = settings;
+
+    // Create spectrum analyzer with user settings
+    mSpectrumAnalyzer = std::make_unique<Spectrum>(settings.hopSize, sampleRate);
 
     mWavThread = std::thread([this, samples = std::move(samples),
-                                     sampleRate, bufferSize, hopSize]() {
-        fvec_t* input = new_fvec(hopSize);
+                                     sampleRate, settings]() {
+        fvec_t* input = new_fvec(settings.hopSize);
         fvec_t* output = new_fvec(1);
         aubio_pitch_t* pitch = new_aubio_pitch(
-                "default",
-                bufferSize,
-                hopSize,
+                settings.mode.c_str(),  // Use mode from settings
+                settings.bufferSize,     // Use bufferSize from settings
+                settings.hopSize,        // Use hopSize from settings
                 sampleRate
         );
 
         aubio_pitch_set_unit(pitch, "Hz");
-        aubio_pitch_set_silence(pitch, -50);
-        aubio_pitch_set_tolerance(pitch, 0.95f);
+        aubio_pitch_set_silence(pitch, settings.silenceDb);      // Use silenceDb from settings
+        aubio_pitch_set_tolerance(pitch, settings.tolerance);    // Use tolerance from settings
 
-        const double hopMs = 1000.0 * hopSize / sampleRate;
+        const double hopMs = 1000.0 * settings.hopSize / sampleRate;
 
         size_t pos = 0;
-        while (pos + hopSize <= samples.size()) {
-            for (size_t i = 0; i < hopSize; ++i)
+        while (pos + settings.hopSize <= samples.size()) {
+            for (size_t i = 0; i < settings.hopSize; ++i)
                 input->data[i] = samples[pos + i];
 
             aubio_pitch_do(pitch, input, output);
@@ -183,9 +182,9 @@ void AudioEngine::processWav(AAssetManager* mgr, const char* filename) {
                 mFrequencyHz.store(freq, std::memory_order_relaxed);
 
             // Compute and store spectrum
-            computeSpectrum(input->data, hopSize);
+            computeSpectrum(input->data, settings.hopSize);
 
-            pos += hopSize;
+            pos += settings.hopSize;
             std::this_thread::sleep_for(std::chrono::milliseconds((int)hopMs));
         }
 

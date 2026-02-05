@@ -10,16 +10,16 @@ object NativeAudioEngine {
     external fun getFrequency(): Float
     external fun getSampleRate(): Int
     external fun getSpectrum(): FloatArray
-    external fun processWav(assetManager: AssetManager, filename: String)
+    external fun processWav(assetManager: AssetManager, filename: String, settings: AubioSettings)
 
     fun restart(settings: AubioSettings) {
         stop()
         start(settings)
     }
 
-    fun startWithWav(assetManager: AssetManager, filename: String) {
+    fun startWithWav(assetManager: AssetManager, filename: String, settings: AubioSettings) {
         stop()
-        processWav(assetManager, filename)
+        processWav(assetManager, filename, settings)
     }
 
     init {

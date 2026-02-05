@@ -27,7 +27,11 @@ public:
     float getFrequency() const;
     int getSampleRate() const;
     std::vector<float> getSpectrum() const;
-    void processWav(AAssetManager* mgr, const char* filename);
+    void processWav(
+                AAssetManager* mgr,
+                const char* filename,
+                const AubioSettings& settings
+                );
 
 private:
     // ===== Pitch callback =====

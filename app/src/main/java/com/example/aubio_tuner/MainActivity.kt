@@ -95,7 +95,7 @@ class MainActivity : AppCompatActivity() {
         NativeAudioEngine.restart(settingsRepo.load())
 
         // === WAV (testing) ===
-        //NativeAudioEngine.startWithWav(assets, "chirp48k.wav")
+        //NativeAudioEngine.startWithWav(assets, "chirp48k.wav", settingsRepo.load())
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
