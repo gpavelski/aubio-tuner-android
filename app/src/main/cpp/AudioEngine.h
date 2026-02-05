@@ -10,6 +10,7 @@
 #include <aubio.h>
 #include <android/asset_manager.h>
 #include "AubioSettings.h"
+#include "Spectrum.h"
 
 class AudioEngine final {
 public:
@@ -17,22 +18,27 @@ public:
     ~AudioEngine();
 
     // Microphone
-    bool startMic(int sampleRate,
-                  const AubioSettings& settings);
+    bool startMic(
+                const AubioSettings& settings
+            );
     void stop();
 
     // WAV simulation
     float getFrequency() const;
+    int getSampleRate() const;
+    std::vector<float> getSpectrum() const;
     void processWav(AAssetManager* mgr, const char* filename);
 
 private:
     // ===== Pitch callback =====
     class PitchCallback : public oboe::AudioStreamCallback {
     public:
-        PitchCallback(
-                int sampleRate,
-                const AubioSettings& s);
+        PitchCallback(AudioEngine* parent,
+                      int sampleRate,
+                      const AubioSettings& s);
         ~PitchCallback() override;
+
+        void updateSampleRate(int sampleRate);
 
         oboe::DataCallbackResult onAudioReady(
                 oboe::AudioStream* stream,
@@ -40,6 +46,8 @@ private:
                 int32_t numFrames) override;
 
     private:
+        AudioEngine* mParent;
+        AubioSettings mSettings;
         aubio_pitch_t* pitch{};
         fvec_t* input{};
         fvec_t* output{};
@@ -51,7 +59,15 @@ private:
     std::unique_ptr<PitchCallback> mCallback;
 
     std::atomic<float> mFrequencyHz{0.0f};
+    std::unique_ptr<Spectrum> mSpectrumAnalyzer;
 
+    std::vector<float> mLastSpectrum;
+    mutable std::mutex mSpectrumMutex;
+    std::atomic<int> mSampleRateForWav{0};
+
+    void computeSpectrum(
+            const float* data,
+            size_t len);
     // WAV worker thread
     std::thread mWavThread;
 };

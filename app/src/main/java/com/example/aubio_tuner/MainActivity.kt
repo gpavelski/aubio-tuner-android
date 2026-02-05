@@ -10,6 +10,9 @@ import com.example.aubio_tuner.audio.NativeAudioEngine
 import com.example.aubio_tuner.databinding.ActivityMainBinding
 import com.example.aubio_tuner.settings.SettingsActivity
 import com.example.aubio_tuner.settings.SettingsRepository
+import com.example.aubio_tuner.ui.MeterView
+import com.example.aubio_tuner.ui.NotesView
+import com.example.aubio_tuner.ui.FrequencyBarsView
 
 class MainActivity : AppCompatActivity() {
 
@@ -20,29 +23,63 @@ class MainActivity : AppCompatActivity() {
 
     private val updateTask = object : Runnable {
         override fun run() {
-            binding.sampleText.text =
-                "%.2f Hz".format(NativeAudioEngine.getFrequency())
-            uiHandler.postDelayed(this, 50)
+
+            // ---- Frequency ----
+            val freq = NativeAudioEngine.getFrequency()
+            if (freq > 0f) {
+                onFrequency(freq)
+            }
+
+            // ---- Spectrum ----
+            val spectrum = NativeAudioEngine.getSpectrum()
+            if (spectrum.isNotEmpty()) {
+                val sr = NativeAudioEngine.getSampleRate()
+                if (sr > 0) {
+                    binding.frequencyBarsView.samplingFrequency = sr.toFloat()
+                }
+                binding.frequencyBarsView.setSpectrum(spectrum)
+            }
+
+            uiHandler.postDelayed(this, 33) // ~30 FPS
         }
+    }
+
+    private fun onFrequency(freq: Float) {
+        // Update the frequency label in NotesView directly
+        binding.notesView.setFrequency(freq)
+
+        val note = TunerMath.fromFrequency(freq)
+        binding.meterView.setCents(note.cents)
+        binding.notesView.setNote(note)
+
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        // Keep screen on while this activity is in foreground
-        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-
         settingsRepo = SettingsRepository(this)
-        startEngine()
 
-        uiHandler.post(updateTask)
+        startEngine()
     }
 
     override fun onResume() {
         super.onResume()
-        startEngine()
+
+        // Keep screen on ONLY while visible
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+
+        uiHandler.post(updateTask)
+    }
+
+    override fun onPause() {
+        super.onPause()
+
+        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+
+        uiHandler.removeCallbacks(updateTask)
     }
 
     override fun onDestroy() {
@@ -53,12 +90,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun startEngine() {
         val audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
-        val sampleRate =
-            audioManager.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)
-                ?.toIntOrNull() ?: 48000
 
-        NativeAudioEngine.restart(sampleRate, settingsRepo.load())
-        //NativeAudioEngine.startWithWav(assets, "testC3toC4.wav")
+        // === MIC (normal operation) ===
+        NativeAudioEngine.restart(settingsRepo.load())
+
+        // === WAV (testing) ===
+        //NativeAudioEngine.startWithWav(assets, "chirp48k.wav")
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {

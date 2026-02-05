@@ -1,5 +1,6 @@
 #include <jni.h>
 #include "AudioEngine.h"
+#include "Spectrum.h"
 #include <android/asset_manager_jni.h>
 
 static AudioEngine gEngine;
@@ -42,11 +43,10 @@ extern "C" {
 JNIEXPORT void JNICALL
 Java_com_example_aubio_1tuner_audio_NativeAudioEngine_start(
         JNIEnv* env, jobject,
-        jint sampleRate,
         jobject settingsObj) {
 
     AubioSettings settings = fromJavaSettings(env, settingsObj);
-    gEngine.startMic(sampleRate, settings);
+    gEngine.startMic(settings);
 }
 
 // stop()
@@ -63,6 +63,11 @@ Java_com_example_aubio_1tuner_audio_NativeAudioEngine_getFrequency(
     return gEngine.getFrequency();
 }
 
+JNIEXPORT jint JNICALL
+Java_com_example_aubio_1tuner_audio_NativeAudioEngine_getSampleRate(
+        JNIEnv*, jobject) {
+    return gEngine.getSampleRate();
+}
 // processWav()
 JNIEXPORT void JNICALL
 Java_com_example_aubio_1tuner_audio_NativeAudioEngine_processWav(
@@ -76,6 +81,29 @@ Java_com_example_aubio_1tuner_audio_NativeAudioEngine_processWav(
     gEngine.processWav(mgr, name);
 
     env->ReleaseStringUTFChars(filename, name);
+}
+
+// getSpectrum()
+JNIEXPORT jfloatArray JNICALL
+Java_com_example_aubio_1tuner_audio_NativeAudioEngine_getSpectrum(
+        JNIEnv* env,
+jobject)
+{
+auto spectrum = gEngine.getSpectrum();
+
+if (spectrum.empty())
+return env->NewFloatArray(0);
+
+jfloatArray result =
+        env->NewFloatArray(static_cast<jsize>(spectrum.size()));
+
+env->SetFloatArrayRegion(
+        result, 0,
+spectrum.size(),
+        spectrum.data()
+);
+
+return result;
 }
 
 } // extern "C"

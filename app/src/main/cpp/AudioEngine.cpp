@@ -17,9 +17,12 @@ float AudioEngine::getFrequency() const {
 // ================== PitchCallback ==================
 
 AudioEngine::PitchCallback::PitchCallback(
+        AudioEngine* parent,
         int sampleRate,
-        const AubioSettings& s) {
-
+        const AubioSettings& s)
+        : mParent(parent),  // store parent pointer
+          mSettings(s) // store settings
+{
     input  = new_fvec(s.bufferSize);
     output = new_fvec(1);
 
@@ -33,6 +36,23 @@ AudioEngine::PitchCallback::PitchCallback(
     aubio_pitch_set_unit(pitch, "Hz");
     aubio_pitch_set_silence(pitch, s.silenceDb);
     aubio_pitch_set_tolerance(pitch, s.tolerance);
+}
+
+void AudioEngine::PitchCallback::updateSampleRate(int sampleRate) {
+    if (pitch) {
+        del_aubio_pitch(pitch); // delete old pitch
+    }
+
+    pitch = new_aubio_pitch(
+            mSettings.mode.c_str(),
+            mSettings.bufferSize,
+            mSettings.hopSize,
+            sampleRate
+    );
+
+    aubio_pitch_set_unit(pitch, "Hz");
+    aubio_pitch_set_silence(pitch, mSettings.silenceDb);
+    aubio_pitch_set_tolerance(pitch, mSettings.tolerance);
 }
 
 AudioEngine::PitchCallback::~PitchCallback() {
@@ -53,14 +73,21 @@ AudioEngine::PitchCallback::onAudioReady(
         input->data[i] = data[i];
 
     aubio_pitch_do(pitch, input, output);
+    float freq = output->data[0];
+
+    if (freq > 0.0f && mParent)
+        mParent->mFrequencyHz.store(freq, std::memory_order_relaxed);
+
+    if (mParent)
+        mParent->computeSpectrum(input->data, input->length);
+
     return oboe::DataCallbackResult::Continue;
 }
 
+
 // ================== Microphone ==================
-
-bool AudioEngine::startMic(int sampleRate, const AubioSettings& settings) {
+bool AudioEngine::startMic(const AubioSettings& settings) {
     stop();
-
     mSettings = settings;
 
     oboe::AudioStreamBuilder builder;
@@ -69,18 +96,23 @@ bool AudioEngine::startMic(int sampleRate, const AubioSettings& settings) {
     builder.setPerformanceMode(oboe::PerformanceMode::LowLatency);
     builder.setFormat(oboe::AudioFormat::Float);
     builder.setChannelCount(1);
-    builder.setSampleRate(sampleRate);
     builder.setFramesPerCallback(settings.hopSize);
 
-    mCallback = std::make_unique<PitchCallback>(sampleRate, settings);
+    mCallback = std::make_unique<PitchCallback>(this, settings.bufferSize, settings);
     builder.setCallback(mCallback.get());
 
     if (builder.openStream(mStream) != oboe::Result::OK)
         return false;
 
+    const int actualSampleRate = mStream->getSampleRate();
+    mCallback->updateSampleRate(actualSampleRate);
+
+    mSpectrumAnalyzer = std::make_unique<Spectrum>(settings.hopSize, actualSampleRate);
+
     mStream->requestStart();
     return true;
 }
+
 
 void AudioEngine::stop() {
     if (mStream) {
@@ -91,7 +123,7 @@ void AudioEngine::stop() {
 }
 
 // ================== WAV Simulation ==================
-
+// ================== WAV Simulation ==================
 void AudioEngine::processWav(AAssetManager* mgr, const char* filename) {
     AAsset* asset = AAssetManager_open(mgr, filename, AASSET_MODE_BUFFER);
     if (!asset) return;
@@ -108,17 +140,31 @@ void AudioEngine::processWav(AAssetManager* mgr, const char* filename) {
     for (size_t i = 0; i < numSamples; ++i)
         samples[i] = pcm[i] / 32768.0f;
 
-    AAsset_close(asset);
+    // Extract sample rate from WAV header
+    uint32_t sampleRate;
+    std::memcpy(&sampleRate, wavData + 24, sizeof(uint32_t));
 
     constexpr int bufferSize = 4096;
-    constexpr int hopSize = 256;
-    constexpr int sampleRate = 48000;
+    constexpr int hopSize = 1024;
 
-    mWavThread = std::thread([this, samples = std::move(samples)]() {
+    AAsset_close(asset);
+
+    // Store sample rate for getSampleRate() to return
+    mSampleRateForWav = sampleRate;  // Add this member variable
+
+    // Create spectrum analyzer with correct parameters
+    mSpectrumAnalyzer = std::make_unique<Spectrum>(hopSize, sampleRate);
+
+    mWavThread = std::thread([this, samples = std::move(samples),
+                                     sampleRate, bufferSize, hopSize]() {
         fvec_t* input = new_fvec(hopSize);
         fvec_t* output = new_fvec(1);
-        aubio_pitch_t* pitch =
-                new_aubio_pitch("default", bufferSize, hopSize, sampleRate);
+        aubio_pitch_t* pitch = new_aubio_pitch(
+                "default",
+                bufferSize,
+                hopSize,
+                sampleRate
+        );
 
         aubio_pitch_set_unit(pitch, "Hz");
         aubio_pitch_set_silence(pitch, -50);
@@ -136,15 +182,49 @@ void AudioEngine::processWav(AAssetManager* mgr, const char* filename) {
             if (freq > 0.0f)
                 mFrequencyHz.store(freq, std::memory_order_relaxed);
 
+            // Compute and store spectrum
+            computeSpectrum(input->data, hopSize);
+
             pos += hopSize;
-            std::this_thread::sleep_for(
-                    std::chrono::milliseconds((int)hopMs));
+            std::this_thread::sleep_for(std::chrono::milliseconds((int)hopMs));
         }
 
         del_aubio_pitch(pitch);
         del_fvec(input);
         del_fvec(output);
     });
-
     mWavThread.detach();
+}
+
+void AudioEngine::computeSpectrum(const float* data, size_t len)
+{
+    if (!mSpectrumAnalyzer)
+        return;
+
+    auto spectrumDb = mSpectrumAnalyzer->analyze(
+            data,
+            len,
+            Spectrum::Algorithm::Spectrum,
+            Spectrum::WindowFunction::Blackman
+    );
+
+    if (spectrumDb.empty())
+        return;
+
+    std::lock_guard<std::mutex> lock(mSpectrumMutex);
+    mLastSpectrum.assign(spectrumDb.begin(), spectrumDb.end());
+}
+
+int AudioEngine::getSampleRate() const {
+    if (mStream) {
+        return mStream->getSampleRate();
+    }
+    // Return sample rate for WAV file if no stream exists
+    return mSampleRateForWav;  // This needs to be a member variable
+}
+
+std::vector<float> AudioEngine::getSpectrum() const
+{
+    std::lock_guard<std::mutex> lock(mSpectrumMutex);
+    return mLastSpectrum;
 }

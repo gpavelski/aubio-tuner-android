@@ -44,7 +44,7 @@ class SettingsActivity : AppCompatActivity() {
             repo.save(newSettings)
 
             // Apply immediately to NativeAudioEngine
-            NativeAudioEngine.restart(48000, newSettings) // replace 48000 with your current sampleRate if needed
+            NativeAudioEngine.restart(newSettings)
 
             finish()
         }
