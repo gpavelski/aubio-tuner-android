@@ -19,8 +19,8 @@ object AubioDefaults {
     val DEFAULT = AubioSettings(
         mode = "default",
         bufferSize = 4096,
-        hopSize = 1024,
-        silenceDb = -40f,
+        hopSize = 256,
+        silenceDb = -50f,
         tolerance = 0.95f
     )
 }
