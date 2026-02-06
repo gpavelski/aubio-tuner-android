@@ -14,58 +14,14 @@ float AudioEngine::getFrequency() const {
     return mFrequencyHz.load(std::memory_order_relaxed);
 }
 
-// ================== PitchCallback ==================
-
-AudioEngine::PitchCallback::PitchCallback(
-        AudioEngine* parent,
-        int sampleRate,
-        const AubioSettings& s)
-        : mParent(parent),  // store parent pointer
-          mSettings(s) // store settings
-{
-    input  = new_fvec(s.bufferSize);
-    output = new_fvec(1);
-
-    pitch = new_aubio_pitch(
-            s.mode.c_str(),
-            s.bufferSize,
-            s.hopSize,
-            sampleRate
-    );
-
-    aubio_pitch_set_unit(pitch, "Hz");
-    aubio_pitch_set_silence(pitch, s.silenceDb);
-    aubio_pitch_set_tolerance(pitch, s.tolerance);
-}
-
-void AudioEngine::PitchCallback::updateSampleRate(int sampleRate) {
-    if (pitch) {
-        del_aubio_pitch(pitch); // delete old pitch
-    }
-
-    pitch = new_aubio_pitch(
-            mSettings.mode.c_str(),
-            mSettings.bufferSize,
-            mSettings.hopSize,
-            sampleRate
-    );
-
-    aubio_pitch_set_unit(pitch, "Hz");
-    aubio_pitch_set_silence(pitch, mSettings.silenceDb);
-    aubio_pitch_set_tolerance(pitch, mSettings.tolerance);
-}
-
-AudioEngine::PitchCallback::~PitchCallback() {
-    del_aubio_pitch(pitch);
-    del_fvec(input);
-    del_fvec(output);
-}
-
 oboe::DataCallbackResult
 AudioEngine::PitchCallback::onAudioReady(
-        oboe::AudioStream*,
+        oboe::AudioStream* stream,
         void* audioData,
-        int32_t numFrames) {
+        int32_t numFrames)
+{
+    if (!mPrepared)
+        prepare(stream->getSampleRate());
 
     auto* data = static_cast<float*>(audioData);
 
@@ -73,8 +29,8 @@ AudioEngine::PitchCallback::onAudioReady(
         input->data[i] = data[i];
 
     aubio_pitch_do(pitch, input, output);
-    float freq = output->data[0];
 
+    float freq = output->data[0];
     if (freq > 0.0f && mParent)
         mParent->mFrequencyHz.store(freq, std::memory_order_relaxed);
 
@@ -84,11 +40,44 @@ AudioEngine::PitchCallback::onAudioReady(
     return oboe::DataCallbackResult::Continue;
 }
 
+void AudioEngine::PitchCallback::prepare(int sampleRate) {
+    if (mPrepared)
+        return;
+
+    input = new_fvec(mSettings.hopSize);
+    output = new_fvec(1);
+
+    pitch = new_aubio_pitch(
+            mSettings.mode.c_str(),
+            mSettings.bufferSize,
+            mSettings.hopSize,
+            sampleRate
+    );
+}
+
+void AudioEngine::PitchCallback::destroyAubio() {
+    if (pitch) {
+        del_aubio_pitch(pitch);
+        pitch = nullptr;
+    }
+    if (input) {
+        del_fvec(input);
+        input = nullptr;
+    }
+    if (output) {
+        del_fvec(output);
+        output = nullptr;
+    }
+    mPrepared = false;
+}
 
 // ================== Microphone ==================
 bool AudioEngine::startMic(const AubioSettings& settings) {
     stop();
     mSettings = settings;
+
+    // Create callback FIRST (no aubio objects yet)
+    mCallback = std::make_unique<PitchCallback>(this, settings);
 
     oboe::AudioStreamBuilder builder;
     builder.setDirection(oboe::Direction::Input);
@@ -97,22 +86,19 @@ bool AudioEngine::startMic(const AubioSettings& settings) {
     builder.setFormat(oboe::AudioFormat::Float);
     builder.setChannelCount(1);
     builder.setFramesPerCallback(settings.hopSize);
-
-    mCallback = std::make_unique<PitchCallback>(this, settings.bufferSize, settings);
     builder.setCallback(mCallback.get());
 
     if (builder.openStream(mStream) != oboe::Result::OK)
         return false;
 
     const int actualSampleRate = mStream->getSampleRate();
-    mCallback->updateSampleRate(actualSampleRate);
 
-    mSpectrumAnalyzer = std::make_unique<Spectrum>(settings.hopSize, actualSampleRate);
+    mSpectrumAnalyzer =
+            std::make_unique<Spectrum>(settings.hopSize, actualSampleRate);
 
     mStream->requestStart();
     return true;
 }
-
 
 void AudioEngine::stop() {
     if (mStream) {
@@ -120,6 +106,9 @@ void AudioEngine::stop() {
         mStream->close();
         mStream.reset();
     }
+
+    // Now it's safe to destroy aubio objects
+    mCallback.reset();
 }
 
 // ================== WAV Simulation ==================

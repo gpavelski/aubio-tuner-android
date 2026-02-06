@@ -38,23 +38,28 @@ private:
     class PitchCallback : public oboe::AudioStreamCallback {
     public:
         PitchCallback(AudioEngine* parent,
-                      int sampleRate,
-                      const AubioSettings& s);
-        ~PitchCallback() override;
+                      const AubioSettings& s)
+                : mParent(parent), mSettings(s)
+        { }
 
-        void updateSampleRate(int sampleRate);
+        ~PitchCallback() override {
+            destroyAubio();
+        }
+
+        void prepare(int sampleRate);
+        void destroyAubio();
 
         oboe::DataCallbackResult onAudioReady(
-                oboe::AudioStream* stream,
+                oboe::AudioStream*,
                 void* audioData,
                 int32_t numFrames) override;
-
     private:
-        AudioEngine* mParent;
-        AubioSettings mSettings;
+        AudioEngine* mParent{};
+        AubioSettings mSettings{};
         aubio_pitch_t* pitch{};
         fvec_t* input{};
         fvec_t* output{};
+        bool mPrepared{false};
     };
 
 private:
