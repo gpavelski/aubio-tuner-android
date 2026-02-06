@@ -1,7 +1,6 @@
 package com.example.aubio_tuner
 
 import android.content.Intent
-import android.media.AudioManager
 import android.os.*
 import android.view.Menu
 import android.view.MenuItem

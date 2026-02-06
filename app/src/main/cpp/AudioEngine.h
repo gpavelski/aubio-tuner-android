@@ -90,7 +90,7 @@ private:
     void computeSpectrum(
             const float* data,
             size_t len);
-    // WAV worker thread
+
     std::thread mWavThread;
     float mNoiseFloorDb;
 };
