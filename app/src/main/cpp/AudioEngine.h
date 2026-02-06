@@ -80,11 +80,11 @@ private:
         aubio_pitch_t* pitch = nullptr;
     };
 
-    AubioObjects createAubioObjects(
+    static AubioObjects createAubioObjects(
             const AubioSettings& settings,
             int sampleRate);
 
-    void destroyAubioObjects(
+    static void destroyAubioObjects(
             AubioObjects& objs);
 
     void computeSpectrum(

@@ -72,7 +72,7 @@ void AudioEngine::PitchCallback::prepare(int sampleRate) {
         return;
 
     // Centralized creation
-    auto objs = mParent->createAubioObjects(mSettings, sampleRate);
+    auto objs = createAubioObjects(mSettings, sampleRate);
     input = objs.input;
     output = objs.output;
     pitch = objs.pitch;
@@ -144,7 +144,7 @@ void AudioEngine::processWav(AAssetManager* mgr, const char* filename, const Aub
     AAsset* asset = AAssetManager_open(mgr, filename, AASSET_MODE_BUFFER);
     if (!asset) return;
 
-    const uint8_t* wavData =
+    const auto* wavData =
             reinterpret_cast<const uint8_t*>(AAsset_getBuffer(asset));
     size_t fileSize = AAsset_getLength(asset);
 

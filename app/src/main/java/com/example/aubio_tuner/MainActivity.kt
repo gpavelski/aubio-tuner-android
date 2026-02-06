@@ -101,7 +101,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startEngine() {
-        val useMic = false
+        val useMic = true
         // === MIC (normal operation) ===
         if (useMic) {
             NativeAudioEngine.startWithMic(settingsRepo.load())
@@ -130,6 +130,3 @@ class MainActivity : AppCompatActivity() {
             else -> super.onOptionsItemSelected(item)
         }
 }
-
-
-
