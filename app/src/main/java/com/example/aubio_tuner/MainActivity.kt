@@ -44,6 +44,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // In MainActivity.kt, replace the onFrequency function:
     private fun onFrequency(freq: Float) {
         // Update the frequency label in NotesView directly
         binding.notesView.setFrequency(freq)
@@ -51,7 +52,6 @@ class MainActivity : AppCompatActivity() {
         val note = TunerMath.fromFrequency(freq)
         binding.meterView.setCents(note.cents)
         binding.notesView.setNote(note)
-
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
