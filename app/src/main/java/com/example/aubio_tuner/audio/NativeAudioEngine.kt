@@ -12,7 +12,7 @@ object NativeAudioEngine {
     external fun getSpectrum(): FloatArray
     external fun processWav(assetManager: AssetManager, filename: String, settings: AubioSettings)
 
-    fun restart(settings: AubioSettings) {
+    fun startWithMic(settings: AubioSettings) {
         stop()
         start(settings)
     }

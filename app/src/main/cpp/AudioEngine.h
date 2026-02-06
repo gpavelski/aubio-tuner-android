@@ -74,9 +74,23 @@ private:
     mutable std::mutex mSpectrumMutex;
     std::atomic<int> mSampleRateForWav{0};
 
+    struct AubioObjects {
+        fvec_t* input = nullptr;
+        fvec_t* output = nullptr;
+        aubio_pitch_t* pitch = nullptr;
+    };
+
+    AubioObjects createAubioObjects(
+            const AubioSettings& settings,
+            int sampleRate);
+
+    void destroyAubioObjects(
+            AubioObjects& objs);
+
     void computeSpectrum(
             const float* data,
             size_t len);
     // WAV worker thread
     std::thread mWavThread;
+    float mNoiseFloorDb;
 };

@@ -40,19 +40,44 @@ AudioEngine::PitchCallback::onAudioReady(
     return oboe::DataCallbackResult::Continue;
 }
 
+AudioEngine::AubioObjects AudioEngine::createAubioObjects(const AubioSettings& settings, int sampleRate) {
+    AubioObjects objs;
+
+    objs.input = new_fvec(settings.hopSize);
+    objs.output = new_fvec(1);
+
+    objs.pitch = new_aubio_pitch(
+            settings.mode.c_str(),
+            settings.bufferSize,
+            settings.hopSize,
+            sampleRate
+    );
+
+    aubio_pitch_set_unit(objs.pitch, "Hz");
+    aubio_pitch_set_silence(objs.pitch, settings.silenceDb);
+    aubio_pitch_set_tolerance(objs.pitch, settings.tolerance);
+
+    return objs;
+}
+
+void AudioEngine::destroyAubioObjects(AubioObjects& objs) {
+    if (objs.pitch) del_aubio_pitch(objs.pitch);
+    if (objs.input) del_fvec(objs.input);
+    if (objs.output) del_fvec(objs.output);
+    objs = AubioObjects{}; // reset
+}
+
 void AudioEngine::PitchCallback::prepare(int sampleRate) {
     if (mPrepared)
         return;
 
-    input = new_fvec(mSettings.hopSize);
-    output = new_fvec(1);
+    // Centralized creation
+    auto objs = mParent->createAubioObjects(mSettings, sampleRate);
+    input = objs.input;
+    output = objs.output;
+    pitch = objs.pitch;
 
-    pitch = new_aubio_pitch(
-            mSettings.mode.c_str(),
-            mSettings.bufferSize,
-            mSettings.hopSize,
-            sampleRate
-    );
+    mPrepared = true;
 }
 
 void AudioEngine::PitchCallback::destroyAubio() {
@@ -94,8 +119,11 @@ bool AudioEngine::startMic(const AubioSettings& settings) {
     const int actualSampleRate = mStream->getSampleRate();
 
     mSpectrumAnalyzer =
-            std::make_unique<Spectrum>(settings.hopSize, actualSampleRate);
-
+            std::make_unique<Spectrum>(
+                    settings.hopSize,
+                    actualSampleRate
+                    );
+    mNoiseFloorDb = settings.silenceDb;
     mStream->requestStart();
     return true;
 }
@@ -143,44 +171,34 @@ void AudioEngine::processWav(AAssetManager* mgr, const char* filename, const Aub
     // Create spectrum analyzer with user settings
     mSpectrumAnalyzer = std::make_unique<Spectrum>(settings.hopSize, sampleRate);
 
+    mNoiseFloorDb = settings.silenceDb;
+
     mWavThread = std::thread([this, samples = std::move(samples),
                                      sampleRate, settings]() {
-        fvec_t* input = new_fvec(settings.hopSize);
-        fvec_t* output = new_fvec(1);
-        aubio_pitch_t* pitch = new_aubio_pitch(
-                settings.mode.c_str(),  // Use mode from settings
-                settings.bufferSize,     // Use bufferSize from settings
-                settings.hopSize,        // Use hopSize from settings
-                sampleRate
-        );
-
-        aubio_pitch_set_unit(pitch, "Hz");
-        aubio_pitch_set_silence(pitch, settings.silenceDb);      // Use silenceDb from settings
-        aubio_pitch_set_tolerance(pitch, settings.tolerance);    // Use tolerance from settings
+        auto objs = createAubioObjects(settings, sampleRate);
 
         const double hopMs = 1000.0 * settings.hopSize / sampleRate;
 
         size_t pos = 0;
         while (pos + settings.hopSize <= samples.size()) {
             for (size_t i = 0; i < settings.hopSize; ++i)
-                input->data[i] = samples[pos + i];
+                objs.input->data[i] = samples[pos + i];
 
-            aubio_pitch_do(pitch, input, output);
-            float freq = output->data[0];
+            aubio_pitch_do(objs.pitch, objs.input, objs.output);
+
+            float freq = objs.output->data[0];
             if (freq > 0.0f)
                 mFrequencyHz.store(freq, std::memory_order_relaxed);
 
-            // Compute and store spectrum
-            computeSpectrum(input->data, settings.hopSize);
+            computeSpectrum(objs.input->data, settings.hopSize);
 
             pos += settings.hopSize;
             std::this_thread::sleep_for(std::chrono::milliseconds((int)hopMs));
         }
 
-        del_aubio_pitch(pitch);
-        del_fvec(input);
-        del_fvec(output);
+        destroyAubioObjects(objs);
     });
+
     mWavThread.detach();
 }
 

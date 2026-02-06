@@ -10,9 +10,6 @@ import com.example.aubio_tuner.audio.NativeAudioEngine
 import com.example.aubio_tuner.databinding.ActivityMainBinding
 import com.example.aubio_tuner.settings.SettingsActivity
 import com.example.aubio_tuner.settings.SettingsRepository
-import com.example.aubio_tuner.ui.MeterView
-import com.example.aubio_tuner.ui.NotesView
-import com.example.aubio_tuner.ui.FrequencyBarsView
 
 class MainActivity : AppCompatActivity() {
 
@@ -44,7 +41,19 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // In MainActivity.kt, replace the onFrequency function:
+    private val settingsLauncher = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        // User may have changed settings
+        val newSettings = settingsRepo.load()
+
+        // Update noise floor for FrequencyBarsView
+        binding.frequencyBarsView.noiseFloorDb = newSettings.silenceDb
+
+        // Restart engine immediately to apply new settings
+        NativeAudioEngine.startWithMic(newSettings)
+    }
+
     private fun onFrequency(freq: Float) {
         // Update the frequency label in NotesView directly
         binding.notesView.setFrequency(freq)
@@ -61,6 +70,9 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         settingsRepo = SettingsRepository(this)
+        val currentSettings = settingsRepo.load()
+
+        binding.frequencyBarsView.noiseFloorDb = currentSettings.silenceDb
 
         startEngine()
     }
@@ -89,13 +101,19 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startEngine() {
-        val audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
-
+        val useMic = false
         // === MIC (normal operation) ===
-        NativeAudioEngine.restart(settingsRepo.load())
-
-        // === WAV (testing) ===
-        //NativeAudioEngine.startWithWav(assets, "testC4toC5.wav", settingsRepo.load())
+        if (useMic) {
+            NativeAudioEngine.startWithMic(settingsRepo.load())
+        }
+        else {
+            // === WAV (testing) ===
+            NativeAudioEngine.startWithWav(
+                assets,
+                "Chirp48k.wav",
+                settingsRepo.load()
+            )
+        }
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
@@ -106,9 +124,12 @@ class MainActivity : AppCompatActivity() {
     override fun onOptionsItemSelected(item: MenuItem): Boolean =
         when (item.itemId) {
             R.id.action_settings -> {
-                startActivity(Intent(this, SettingsActivity::class.java))
+                settingsLauncher.launch(Intent(this, SettingsActivity::class.java))
                 true
             }
             else -> super.onOptionsItemSelected(item)
         }
 }
+
+
+

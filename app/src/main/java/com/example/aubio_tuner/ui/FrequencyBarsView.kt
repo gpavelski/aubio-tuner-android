@@ -17,6 +17,7 @@ class FrequencyBarsView @JvmOverloads constructor(
     var maxFrequency = 2400f
     var displayBins = 64
     var maxHeightRatio = 0.9f
+    var noiseFloorDb: Float = 0f // will be set from MainActivity based on persisted settings
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#ECF0F1")
@@ -46,11 +47,11 @@ class FrequencyBarsView @JvmOverloads constructor(
         val barWidth = w / display.size
         val maxBarHeight = h * maxHeightRatio
 
-        val min = display.minOrNull() ?: 0f
-        val max = display.maxOrNull() ?: (min + 1f)
-
         display.forEachIndexed { i, v ->
-            val norm = ((v - min) / (max - min)).coerceIn(0f, 1f)
+            // Apply noise floor: clip below noiseFloorDb
+            val valueDb = v.coerceAtLeast(noiseFloorDb)
+            val norm = ((valueDb - noiseFloorDb) / (display.maxOrNull()!! - noiseFloorDb))
+                .coerceIn(0f, 1f)
             val bh = norm * maxBarHeight
 
             canvas.drawRect(

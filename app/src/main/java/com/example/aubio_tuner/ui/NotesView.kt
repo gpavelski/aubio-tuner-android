@@ -173,53 +173,13 @@ class NotesView @JvmOverloads constructor(
         // Draw frequency just under the notes
         if (currentFrequency > 0f) {
             val freqText = String.format("%.1f Hz", currentFrequency)
-            val freqY = baselineY + verticalPadding + freqTextHeight // baseline + small padding
+            val freqY = baselineY + verticalPadding + freqTextHeight + 30// baseline + small padding
             canvas.drawText(freqText, centerX, freqY, freqPaint)
         }
 
         // Continue animation if needed
         if (abs(targetPos - currentDisplayCenter) > 0.5f) {
             postInvalidateOnAnimation()
-        }
-    }
-
-
-
-
-    // Format note with sharp as smaller text, octave as superscript
-    private fun formatNoteSpannable(value: Int): SpannableString {
-        val note = noteNames[(value % 12 + 12) % 12]
-        val octave = (value / 12) - 1
-        val main = note[0].toString()
-        val sharp = if (note.length > 1) note[1].toString() else ""
-        val text = "$main$sharp$octave"
-        val span = SpannableString(text)
-        if (sharp.isNotEmpty()) {
-            span.setSpan(RelativeSizeSpan(0.6f), 1, 2, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
-        span.setSpan(RelativeSizeSpan(0.6f), text.length - 1, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        span.setSpan(SuperscriptSpan(), text.length - 1, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        return span
-    }
-
-    private fun drawSpannableText(canvas: Canvas, span: SpannableString, x: Float, y: Float, paint: Paint) {
-        // Measure plain text width
-        val text = span.toString()
-        val widths = FloatArray(text.length)
-        paint.getTextWidths(text, widths)
-
-        var dx = 0f
-        for (i in text.indices) {
-            val charPaint = Paint(paint)
-            val c = text[i]
-            // Apply small scale for sharp and octave
-            val scale = when {
-                span.getSpans(i, i + 1, RelativeSizeSpan::class.java).isNotEmpty() -> paint.textSize * 0.6f / paint.textSize
-                else -> 1f
-            }
-            charPaint.textSize = paint.textSize * scale
-            canvas.drawText(c.toString(), x - textWidthsToLeft(widths, i) + dx, y, charPaint)
-            dx += widths[i]
         }
     }
 

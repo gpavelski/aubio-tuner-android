@@ -44,7 +44,7 @@ class SettingsActivity : AppCompatActivity() {
             repo.save(newSettings)
 
             // Apply immediately to NativeAudioEngine
-            NativeAudioEngine.restart(newSettings)
+            NativeAudioEngine.startWithMic(newSettings)
 
             finish()
         }
