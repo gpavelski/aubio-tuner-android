@@ -1,5 +1,7 @@
 # Aubio Tuner (Android)
 
+https://github.com/user-attachments/assets/3be0496e-d499-48c9-8a03-6a9a4eb454e4
+
 Aubio Tuner is a **real-time musical instrument tuner for Android**, built with a **Kotlin UI layer** and a **native C++ audio engine** based on **Oboe** and **Aubio**.
 It provides low-latency pitch detection, note estimation, cents deviation, and a real-time frequency spectrum visualization.
 
@@ -147,11 +149,7 @@ Settings persist across app restarts.
 
 ### Build
 
-```
-./gradlew assembleDebug
-```
-
-or directly from Android Studio.
+Directly from Android Studio.
 
 ---
 
@@ -180,7 +178,7 @@ All DSP runs natively for performance and determinism.
 
 ## 📸 Screenshots
 
-(Insert screenshots here)
+https://github.com/user-attachments/assets/fefcbac6-bf91-40d5-bd4d-70e644c349c1
 
 ---
 
@@ -189,12 +187,14 @@ All DSP runs natively for performance and determinism.
 * Mono input only
 * Spectrum resolution tied to hop size
 * UI polling is timer-based (not event-driven)
+* Frequency Bars use silence threshold to only show spectrum above given value
+* Harmonics may cause the note to be detected in wrong octave
 
 ---
 
 ## 📜 License
 
-Specify your license here (e.g. MIT, Apache 2.0).
+MIT License.
 
 ---
 
